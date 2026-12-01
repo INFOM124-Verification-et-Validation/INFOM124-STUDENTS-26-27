@@ -1,5 +1,6 @@
 package nl.tudelft.jpacman.npc.ghost;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,6 +54,7 @@ public class Blinky extends Ghost {
      */
     private static final int MOVE_INTERVAL = 250;
 
+    private static int ACTION_DONE;
     /**
      * Creates a new "Blinky", a.k.a. "Shadow".
      *
@@ -62,7 +64,59 @@ public class Blinky extends Ghost {
     // TODO Blinky should speed up when there are a few pellets left, but he
     // has no way to find out how many there are.
     public Blinky(Map<Direction, Sprite> spriteMap) {
+
         super(spriteMap, MOVE_INTERVAL, INTERVAL_VARIATION);
+        ACTION_DONE = 0;
+    }
+
+    /**
+     * Say if Blinky is on chase mode or on patrol mode
+     *
+     * @return True if is on chase mode, False otherwise
+     */
+    private Boolean isChasing() {
+        return ACTION_DONE < 8;
+    }
+
+    /**
+     * increment the action counter, CALL IT BEFORE ANY ACTION
+     */
+    private void incrementActionCounter() {
+        if (ACTION_DONE >= 12) { //end of the cycle
+            ACTION_DONE = 0;
+        }
+        else {ACTION_DONE++;}
+
+    }
+
+    /**
+     * find the best path to the top right corner
+     *
+     * @return the list of directions to the top right square
+     */
+    private Square getTopRight(){
+        List<Square> visited = new ArrayList<Square>();
+        List<Square> currentVisiting = new ArrayList<Square>();
+        currentVisiting.add(getSquare());
+
+        while (!currentVisiting.isEmpty()) {
+            Square square = currentVisiting.remove(0); // avoid for-each problem
+            visited.add(square);
+
+            for (Direction direction : Direction.values()) { // get the next squares
+                Square nextSquare = square.getSquareAt(direction);
+
+                if (nextSquare != null && !visited.contains(nextSquare) && !currentVisiting.contains(nextSquare)) { // add only the non visited squares
+                    currentVisiting.add(nextSquare);
+                }
+            }
+            // temporary way to do it, need to verify if every map are actually square
+            if (square.getSquareAt(Direction.NORTH) == null && square.getSquareAt(Direction.EAST) == null) {
+                return square;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -82,19 +136,37 @@ public class Blinky extends Ghost {
     public Optional<Direction> nextAiMove() {
         assert hasSquare();
 
-        // TODO Blinky should patrol his corner every once in a while
-        // TODO Implement his actual behaviour instead of simply chasing.
-        Unit nearest = Navigation.findNearest(Player.class, getSquare());
-        if (nearest == null) {
+
+        // chase mode
+        if (isChasing()){
+            System.out.print("attack ");
+            incrementActionCounter();
+            Unit nearest = Navigation.findNearest(Player.class, getSquare());
+            if (nearest == null) {
+                return Optional.empty();
+            }
+            assert nearest.hasSquare();
+            Square target = nearest.getSquare();
+
+            List<Direction> path = Navigation.shortestPath(getSquare(), target, this);
+            if (path != null && !path.isEmpty()) {
+                return Optional.ofNullable(path.get(0));
+            }
             return Optional.empty();
         }
-        assert nearest.hasSquare();
-        Square target = nearest.getSquare();
-
-        List<Direction> path = Navigation.shortestPath(getSquare(), target, this);
-        if (path != null && !path.isEmpty()) {
-            return Optional.ofNullable(path.get(0));
+        // patrolling mode
+        else{
+            System.out.print("patrol ");
+            incrementActionCounter();
+            Square target = getTopRight();
+            System.out.println(target);
+            List<Direction> path = Navigation.shortestPath(getSquare(),target,this);
+            if (path != null && !path.isEmpty()) {
+                System.out.print("on a chemin ");
+                return Optional.ofNullable(path.get(0));
+            }
+            System.out.print("on a rien ");
+            return Optional.empty();
         }
-        return Optional.empty();
     }
 }
